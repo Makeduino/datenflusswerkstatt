@@ -26,7 +26,7 @@ button, select {
   padding: 5px 11px; cursor: pointer;
 }
 select{
-  appearance: none;
+  appearance: none !important;
 }
 button:hover, select:hover { background: var(--hover); }
 button.primary { background: var(--acc); border-color: var(--acc); color: #fff; }
