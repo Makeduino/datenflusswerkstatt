@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Datenfluss-Werkstatt</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext y='13' font-size='13'%3E%F0%9F%94%80%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="bar">
+    <span class="logo">⇢</span>
+    <b class="brand">Datenfluss-Werkstatt</b>
+    <input id="name" class="pname" value="Mein Datenfluss" aria-label="Projektname">
+    <button id="bNew">Neu</button>
+    <button id="bOpen">Öffnen…</button>
+    <button id="bSave">Speichern</button>
+    <select id="examples" aria-label="Beispiele"><option value="">Beispiele…</option></select>
+    <button id="bUndo" title="Rückgängig (Strg+Z)">↶</button>
+    <button id="bRedo" title="Wiederholen (Strg+Y)">↷</button>
+    <span class="grow"></span>
+    <span id="msg" role="status"></span>
+    <button id="bTheme" title="Hell/Dunkel umschalten">◐</button>
+    <button id="bHelp">❓ Hilfe</button>
+    <input id="file" type="file" accept=".json,application/json" hidden>
+  </header>
+
+  <aside class="side">
+    <input id="search" placeholder="Baustein suchen…" aria-label="Baustein suchen">
+    <div id="palette"></div>
+  </aside>
+
+  <main class="center">
+    <nav id="tabs" class="tabs"></nav>
+    <div id="viewport" class="viewport">
+      <div id="world" class="world"><svg id="edges" class="edges"></svg></div>
+      <div id="empty" class="empty">
+        <b>Leeres Diagramm</b><br>
+        Klicke links auf einen Baustein oder ziehe ihn hierher.<br>
+        Oder lade oben ein Beispiel.
+      </div>
+      <div class="runbar"><button id="bRun" class="primary">▶ Datenfluss</button></div>
+      <div class="legend">
+        <i class="num"></i>Zahl <i class="txt"></i>Text <i class="bool"></i>Wahrheitswert
+        <i class="rng"></i>Bereich <i class="err"></i>Fehler
+      </div>
+      <div class="zoom">
+        <button id="zOut" aria-label="Verkleinern">−</button>
+        <span id="zLbl">100 %</span>
+        <button id="zIn" aria-label="Vergrößern">+</button>
+        <button id="zFit">Einpassen</button>
+        <button id="zTidy">Aufräumen</button>
+      </div>
+    </div>
+  </main>
+
+  <section id="insp" class="insp"></section>
+
+  <section class="sheet">
+    <div class="fbar">
+      <b>Tabelle</b>
+      <input id="ref" readonly aria-label="Zelle">
+      <input id="fx" placeholder="Wert oder Formel (beginnt mit =)" aria-label="Formel">
+      <button id="bCellRef">→ Zellbezug ins Diagramm</button>
+      <button id="bCellGraph">Formel → Diagramm</button>
+      <button id="bCellClear">Leeren</button>
+    </div>
+    <div class="gridwrap"><table id="grid"></table></div>
+  </section>
+
+  <script src="js/functions.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
