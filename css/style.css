@@ -156,3 +156,9 @@ body.din .edge.sel { stroke: var(--acc) !important; stroke-width: 3; }
 .running .node:not(.done) .nval { visibility: hidden; }
 .node.fire { box-shadow: 0 0 0 3px var(--acc); }
 .node.din.fire .shape * { stroke: var(--acc); stroke-width: 3; }
+
+/* ---------- Geschwindigkeitsregler ---------- */
+.runbar { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.spd { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--mut); }
+.spd input { width: 96px; padding: 0; accent-color: var(--acc); }
+.spd span { min-width: 30px; text-align: right; }
