@@ -565,6 +565,7 @@
     $('insp').innerHTML = h;
   }
   function draw() {
+    anim++;
     syncFns();
     const sig = Object.values(FN).filter((f) => f.cat === CF).map((f) => f.label).join('|');
     if (sig !== fnSig) { fnSig = sig; palette(); }
@@ -643,6 +644,56 @@
       t.nodes.push(...tmp.nodes); t.edges.push(...tmp.edges);
       draw(); fit();
     } catch (e) { undo.pop(); say('Term nicht umwandelbar: ' + e.message); }
+  }
+
+  /* ---------- Datenfluss-Animation ---------- */
+  let anim = 0;
+  /* Zeitpunkt eines Bausteins = Länge des längsten Wegs bis zu ihm; ein Punkt fährt von der Fertigstellung der Quelle bis zum Start des Ziels. */
+  function runAnim() {
+    refresh();
+    const t = cur(), T = {}, busy = new Set(), ns = 'http://www.w3.org/2000/svg';
+    const ok = (e) => { const b = byId(t, e.to); return b && byId(t, e.from) && e.port < portN(t, b) && EG.querySelector(`.hit[data-e="${e.id}"]`); };
+    const lv = (n) => {
+      if (T[n.id] != null) return T[n.id];
+      if (busy.has(n.id)) return 0;
+      busy.add(n.id);
+      const ins = t.edges.filter((e) => e.to === n.id && ok(e));
+      return (T[n.id] = ins.length ? 1 + Math.max(...ins.map((e) => lv(byId(t, e.from)))) : 0);
+    };
+    t.nodes.forEach(lv);
+    const es = t.edges.filter(ok);
+    if (!es.length) return say('Nichts zu animieren – verbinde zuerst Bausteine');
+    const id = ++anim, STEP = 900, end = Math.max(...Object.values(T));
+    const g = document.createElementNS(ns, 'g');
+    EG.appendChild(g);
+    const dots = es.map((e) => {
+      const p = EG.querySelector(`.hit[data-e="${e.id}"]`).previousElementSibling, r = LAST[e.from];
+      const d = document.createElementNS(ns, 'g');
+      d.setAttribute('class', 'dot ' + (r ? (r.e ? 'err' : tp(r.v)) : ''));
+      d.style.display = 'none';
+      d.innerHTML = `<circle r="5"/><text x="9" y="-7">${esc(r ? (r.e ? r.e : fmt(r.v)) : '')}</text>`;
+      g.appendChild(d);
+      return { d, p, len: p.getTotalLength(), a: T[e.from], b: T[e.to] };
+    });
+    const els = {};
+    W.querySelectorAll('.node').forEach((el) => { el.classList.remove('done', 'fire'); els[el.dataset.id] = el; });
+    W.classList.add('running');
+    const stop = () => { g.remove(); W.classList.remove('running'); Object.values(els).forEach((el) => el.classList.remove('done', 'fire')); };
+    const t0 = performance.now();
+    const frame = (now) => {
+      if (id !== anim) return;
+      if (!g.isConnected) return stop();
+      const x = (now - t0) / STEP;
+      Object.keys(T).forEach((k) => { const el = els[k]; if (el) { el.classList.toggle('done', x >= T[k]); el.classList.toggle('fire', x >= T[k] && x < T[k] + 0.5); } });
+      dots.forEach((o) => {
+        const q = (x - o.a) / (o.b - o.a), on = q >= 0 && q < 1;
+        o.d.style.display = on ? '' : 'none';
+        if (on) { const pt = o.p.getPointAtLength(o.len * q); o.d.setAttribute('transform', `translate(${pt.x},${pt.y})`); }
+      });
+      if (x > end + 0.8) return stop();
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
   }
 
   /* ---------- Ereignisse ---------- */
@@ -767,7 +818,7 @@
     }
   });
 
-  $('bRun').onclick = () => { refresh(); EG.classList.remove('flow'); void EG.getBoundingClientRect(); EG.classList.add('flow'); setTimeout(() => EG.classList.remove('flow'), 1700); };
+  $('bRun').onclick = runAnim;
   $('zIn').onclick = () => { const r = VP.getBoundingClientRect(); zoomAt(1.2, r.left + r.width / 2, r.top + r.height / 2); };
   $('zOut').onclick = () => { const r = VP.getBoundingClientRect(); zoomAt(1 / 1.2, r.left + r.width / 2, r.top + r.height / 2); };
   $('zFit').onclick = fit;
