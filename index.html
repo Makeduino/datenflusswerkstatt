@@ -21,7 +21,7 @@
     <select id="examples" aria-label="Beispiele"><option value="">Beispiele…</option></select>
     <button id="bUndo" title="Rückgängig (Strg+Z)">↶</button>
     <button id="bRedo" title="Wiederholen (Strg+Y)">↷</button>
-    <span class="grow"></span>
+    <div class="bar-r">
     <span id="msg" role="status"></span>
     <select id="dsn" aria-label="Design" title="Darstellung der Diagramme"><option value="std">Design: Standard</option><option value="din">Design: DIN 66001</option></select>
     <button id="bTheme" title="Hell/Dunkel umschalten">◐</button>
@@ -33,6 +33,7 @@
         </svg>
       </a>
     </button>
+    </div>
     <input id="file" type="file" accept=".json,application/json" hidden>
   </header>
 
