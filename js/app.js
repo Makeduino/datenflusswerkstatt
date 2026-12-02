@@ -22,7 +22,7 @@
   const COLS = 10, ROWS = 50, NW = 176;
   let S = fresh(), sel = null, LAST = {}, CC = {}, depth = 0, drag = null, dragSpec = null;
   let undo = [], redo = [], typing = false, saveT = 0, SC = 'A1', fnSig = '';
-  const hidden = new Set();
+  const hidden = new Set(), ptrs = new Map();
   const cur = () => S.tabs.find((t) => t.id === S.active) || S.tabs[0];
   const byId = (t, id) => t.nodes.find((n) => n.id === id);
   const say = (m) => { $('msg').textContent = m; clearTimeout(say.t); say.t = setTimeout(() => ($('msg').textContent = ''), 4000); };
@@ -215,14 +215,7 @@
     };
     const y = {};
     t.nodes.forEach((n) => lay(n));
-    if (din()) {
-      const c = {};
-      t.nodes.slice().sort((a, b) => L[a.id] - L[b.id] || a.x - b.x).forEach((n) => {
-        const l = L[n.id], k = (c[l] = (c[l] ?? -1) + 1);
-        n.x = 40 + k * (DW + 48) + (DW - sw(n)) / 2; n.y = 40 + l * (DH + DV);
-      });
-      return;
-    }
+    if (din()) return dinLay(t, L);
     t.nodes.forEach((n) => {
       const l = L[n.id];
       y[l] = y[l] ?? 40;
@@ -242,12 +235,39 @@
     if (n.type === 'fn' && n.fn === 'WENN') return i ? [n.x + (w * (i === 1 ? 1 : 3)) / 4, n.y + DH / 4] : [n.x + w / 2, n.y];
     return [n.x + (w * (i + 1)) / (portN(t, n) + 1), n.y];
   };
-  const route = (x1, y1, x2, y2, a, b) => {
-    const g = 16;
-    if (y2 >= y1 + 2 * g) { const m = y1 + (y2 - y1) / 2; return [[x1, y1], [x1, m], [x2, m], [x2, y2]]; }
-    const xl = Math.min(a.x, b.x) - 24;
-    return [[x1, y1], [x1, y1 + g], [xl, y1 + g], [xl, y2 - g], [x2, y2 - g], [x2, y2]];
+  const rc = (t, n) => [n.x, n.y, n.x + sw(n), n.y + sh(t, n)];
+  const vHit = (t, x, ya, yb, sk) => t.nodes.some((n) => { if (sk.includes(n)) return false; const [l, tp, r, bt] = rc(t, n); return x > l - 8 && x < r + 8 && Math.max(ya, yb) > tp - 4 && Math.min(ya, yb) < bt + 4; });
+  const hHit = (t, y, xa, xb, sk) => t.nodes.some((n) => { if (sk.includes(n)) return false; const [l, tp, r, bt] = rc(t, n); return y > tp - 4 && y < bt + 4 && Math.max(xa, xb) > l - 8 && Math.min(xa, xb) < r + 8; });
+  /* Rechtwinklige Ablauflinie: direkt zwischen zwei Zeilen, sonst über eine freie senkrechte Bahn neben den Sinnbildern. */
+  const route = (t, e, a, b, x1, y1, x2, y2) => {
+    const g = 16, k = ((t.edges.indexOf(e) % 5) - 2) * 6;
+    if (b.y >= y1 + 2 * g) {
+      const m = Math.min(b.y - g, Math.max(y1 + g, y1 + (y2 - y1) / 2 + k));
+      if (!vHit(t, x1, y1, m, [a]) && !vHit(t, x2, m, y2, [b]) && !hHit(t, m, x1, x2, [a, b])) return [[x1, y1], [x1, m], [x2, m], [x2, y2]];
+    }
+    const ya = y1 + g, yb = b.y - g;
+    const xs = t.nodes.flatMap((n) => [n.x - 24, n.x + sw(n) + 24]).map((x) => x + k).filter((x) => !vHit(t, x, ya, yb, []));
+    const lane = xs.length ? xs.reduce((p, x) => (Math.abs(x - x1) + Math.abs(x - x2) < Math.abs(p - x1) + Math.abs(p - x2) ? x : p)) : Math.min(a.x, b.x) - 24 + k;
+    return [[x1, y1], [x1, ya], [lane, ya], [lane, yb], [x2, yb], [x2, y2]];
   };
+  function dinLay(t, L) {
+    t.nodes.forEach((n) => {
+      if (t.edges.some((e) => e.to === n.id)) return;
+      const o = t.edges.filter((e) => e.from === n.id && byId(t, e.to));
+      if (o.length) L[n.id] = Math.min(...o.map((e) => L[e.to] ?? 1)) - 1;
+    });
+    const rows = {}, cx = {};
+    t.nodes.forEach((n) => (rows[L[n.id]] = rows[L[n.id]] || []).push(n));
+    Object.keys(rows).map(Number).sort((a, b) => a - b).forEach((l) => {
+      const want = (n) => { const p = t.edges.filter((e) => e.to === n.id && cx[e.from] != null); return p.length ? p.reduce((q, e) => q + cx[e.from], 0) / p.length : null; };
+      const r = rows[l].sort((a, b) => (want(a) ?? 1e9 + a.x) - (want(b) ?? 1e9 + b.x));
+      let x = 40;
+      r.forEach((n) => {
+        const w = sw(n), d = want(n), left = Math.max(x, d != null ? d - w / 2 : x);
+        n.x = left; n.y = 40 + l * (DH + DV) + (DH - sh(t, n)) / 2; cx[n.id] = left + w / 2; x = left + w + 48;
+      });
+    });
+  }
   const DEFS = '<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#000"/></marker></defs>';
   /* Erzwingt: ein Ausgang je Sinnbild (sonst Verteiler/Übergangsstelle) und Ablauf von oben nach unten. */
   function dinFix(t) {
@@ -311,7 +331,7 @@
     const o = [], f2 = (v) => v.toFixed(2);
     const path = (pts, close, paint) => o.push(pts.map(([x, y], i) => `${f2(x)} ${f2(y)} ${i ? 'l' : 'm'}`).join(' ') + (close ? ' h ' : ' ') + paint);
     const txt = (x, y, str, fs, ctr, bold) => o.push(`BT /F${bold ? 2 : 1} ${f2(fs)} Tf ${f2(ctr ? x - (tw(str) * fs) / 2 : x)} ${f2(y)} Td (${enc(str)}) Tj ET`);
-    const circ = (cx, cy, r) => { const k = 0.5523 * r, c = (a, b) => `${f2(a)} ${f2(b)}`; o.push(`${c(cx + r, cy)} m ${c(cx + r, cy + k)} ${c(cx + k, cy + r)} ${c(cx, cy + r)} c ${c(cx - k, cy + r)} ${c(cx - r, cy + k)} ${c(cx - r, cy)} c ${c(cx - r, cy - k)} ${c(cx - k, cy - r)} ${c(cx, cy - r)} c ${c(cx + k, cy - r)} ${c(cx + r, cy - k)} ${c(cx + r, cy)} c S`); };
+    const circ = (cx, cy, r) => { const k = 0.5523 * r, c = (a, b) => `${f2(a)} ${f2(b)}`; o.push(`${c(cx + r, cy)} m ${c(cx + r, cy + k)} ${c(cx + k, cy + r)} ${c(cx, cy + r)} c ${c(cx - k, cy + r)} ${c(cx - r, cy + k)} ${c(cx - r, cy)} c ${c(cx - r, cy - k)} ${c(cx - k, cy - r)} ${c(cx, cy - r)} c ${c(cx + k, cy - r)} ${c(cx + r, cy - k)} ${c(cx + r, cy)} c B`); };
     o.push('0 G 0 g');
     if (D) {
       const bx = PW - fo - 180 * mm, bw = 180 * mm, c1 = bx + bw * 0.62, c2 = bx + bw * 0.82;
@@ -327,22 +347,25 @@
       if (!a || !b || e.port >= portN(t, b)) return;
       const [px, py] = outPt(t, a), [qx, qy] = inPt(t, b, e.port);
       if (D) {
-        path(route(px, py, qx, qy, a, b).map(([x, y]) => m(x, y)), 0, 'S');
+        path(route(t, e, a, b, px, py, qx, qy).map(([x, y]) => m(x, y)), 0, 'S');
         path([[qx, qy], [qx - 4.5, qy - 10], [qx + 4.5, qy - 10]].map(([x, y]) => m(x, y)), 1, 'f');
       } else {
         const [a1, b1] = m(px, py), [a2, b2] = m(qx, qy), d = Math.max(40, Math.abs(qx - px) / 2) * s;
+        path([[qx, qy], [qx - 10, qy - 4.5], [qx - 10, qy + 4.5]].map(([x, y]) => m(x, y)), 1, 'f');
         o.push(`${f2(a1)} ${f2(b1)} m ${f2(a1 + d)} ${f2(b1)} ${f2(a2 - d)} ${f2(b2)} ${f2(a2)} ${f2(b2)} c S`);
       }
     });
     t.nodes.forEach((n) => {
       const w = sw(n), h = sh(t, n), P = (a) => a.map(([x, y]) => m(n.x + x, n.y + y));
+      o.push('1 g');
       if (D && n.type === 'split') circ(...m(n.x + 20, n.y + 20), 19 * s);
-      else if (D && n.fn === 'WENN') path(P([[w / 2, 0], [w, h / 2], [w / 2, h], [0, h / 2]]), 1, 'S');
-      else if (D && n.type !== 'fn') path(P([[14, 0], [w, 0], [w - 14, h], [0, h]]), 1, 'S');
+      else if (D && n.fn === 'WENN') path(P([[w / 2, 0], [w, h / 2], [w / 2, h], [0, h / 2]]), 1, 'B');
+      else if (D && n.type !== 'fn') path(P([[14, 0], [w, 0], [w - 14, h], [0, h]]), 1, 'B');
       else {
-        path(P([[0, 0], [w, 0], [w, h], [0, h]]), 1, 'S');
+        path(P([[0, 0], [w, 0], [w, h], [0, h]]), 1, 'B');
         if (D && FN[n.fn] && FN[n.fn].cat === CF) { path(P([[10, 0], [10, h]]), 0, 'S'); path(P([[w - 10, 0], [w - 10, h]]), 0, 'S'); }
       }
+      o.push('0 g');
       if (n.type === 'split') return;
       const v = n.type === 'input' ? n.val : n.type === 'cell' || n.type === 'range' ? n.ref : null;
       wrap(v != null ? `${dtitle(t, n)}: ${v}` : dtitle(t, n), DW - 44, 12).forEach((ln, i, A) => {
@@ -425,6 +448,8 @@
   const applyView = () => {
     const v = S.view;
     W.style.transform = `translate(${v.x}px,${v.y}px) scale(${v.z})`;
+    VP.style.backgroundSize = `${24 * v.z}px ${24 * v.z}px`;
+    VP.style.backgroundPosition = `${v.x - 12 * v.z}px ${v.y - 12 * v.z}px`;
     $('zLbl').textContent = Math.round(v.z * 100) + ' %';
     later();
   };
@@ -493,7 +518,7 @@
       if (!a || !b || e.port >= portN(t, b)) return;
       const [x1, y1] = outPt(t, a), [x2, y2] = inPt(t, b, e.port), d = Math.max(40, Math.abs(x2 - x1) / 2);
       const r = LAST[a.id], c = r ? (r.e ? 'err' : tp(r.v)) : '';
-      const p = din() ? 'M' + route(x1, y1, x2, y2, a, b).map((q) => q.join(' ')).join('L') : `M${x1} ${y1}C${x1 + d} ${y1},${x2 - d} ${y2},${x2} ${y2}`;
+      const p = din() ? 'M' + route(t, e, a, b, x1, y1, x2, y2).map((q) => q.join(' ')).join('L') : `M${x1} ${y1}C${x1 + d} ${y1},${x2 - d} ${y2},${x2} ${y2}`;
       h += `<path class="edge ${c}${sel && sel.id === e.id ? ' sel' : ''}" d="${p}"${din() ? ' marker-end="url(#ah)"' : ''}/><path class="hit" data-e="${e.id}" d="${p}"/>`;
     });
     EG.innerHTML = (din() ? DEFS : '') + h + (tmp || '');
@@ -637,6 +662,13 @@
 
   VP.addEventListener('pointerdown', (e) => {
     const t = e.target;
+    ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+    if (ptrs.size === 2) {
+      const [p, q] = [...ptrs.values()];
+      drag = { k: 'pinch', d0: Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, z0: S.view.z, w: toWorld((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) };
+      return;
+    }
+    if (ptrs.size > 2) return;
     if (e.button || t.closest('.runbar,.legend,.zoom')) return;
     const node = t.closest('.node'), id = node && node.dataset.id, cn = cur();
     if (t.closest('.hit')) return select({ k: 'e', id: t.closest('.hit').dataset.e });
@@ -651,7 +683,15 @@
     drag = { k: 'pan', sx: e.clientX, sy: e.clientY, vx: S.view.x, vy: S.view.y };
   });
   window.addEventListener('pointermove', (e) => {
+    if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, [e.clientX, e.clientY]);
     if (!drag) return;
+    if (drag.k === 'pinch') {
+      if (ptrs.size < 2) return;
+      const [p, q] = [...ptrs.values()], r = VP.getBoundingClientRect(), v = S.view;
+      v.z = Math.min(2.5, Math.max(0.2, (drag.z0 * Math.hypot(p[0] - q[0], p[1] - q[1])) / drag.d0));
+      v.x = (p[0] + q[0]) / 2 - r.left - drag.w[0] * v.z; v.y = (p[1] + q[1]) / 2 - r.top - drag.w[1] * v.z;
+      return applyView();
+    }
     const v = S.view;
     if (drag.k === 'pan') { v.x = drag.vx + e.clientX - drag.sx; v.y = drag.vy + e.clientY - drag.sy; applyView(); }
     else if (drag.k === 'node') {
@@ -664,9 +704,12 @@
       drawEdges(`<path class="edge tmp" d="M${x1} ${y1}C${x1 + d} ${y1},${x - d} ${y},${x} ${y}"/>`);
     }
   });
+  window.addEventListener('pointercancel', (e) => { ptrs.delete(e.pointerId); if (drag && drag.k === 'pinch') drag = null; });
   window.addEventListener('pointerup', (e) => {
+    ptrs.delete(e.pointerId);
     if (!drag) return;
     const d = drag; drag = null;
+    if (d.k === 'pinch') return;
     if (d.k === 'wire') {
       const p = document.elementFromPoint(e.clientX, e.clientY), port = p && p.closest('.port.in'), nd = port && port.closest('.node');
       if (nd && nd.dataset.id !== d.id) {
