@@ -663,7 +663,7 @@
     t.nodes.forEach(lv);
     const es = t.edges.filter(ok);
     if (!es.length) return say('Nichts zu animieren – verbinde zuerst Bausteine');
-    const id = ++anim, STEP = 900, end = Math.max(...Object.values(T));
+    const id = ++anim, end = Math.max(...Object.values(T));
     const g = document.createElementNS(ns, 'g');
     EG.appendChild(g);
     const dots = es.map((e) => {
@@ -679,11 +679,11 @@
     W.querySelectorAll('.node').forEach((el) => { el.classList.remove('done', 'fire'); els[el.dataset.id] = el; });
     W.classList.add('running');
     const stop = () => { g.remove(); W.classList.remove('running'); Object.values(els).forEach((el) => el.classList.remove('done', 'fire')); };
-    const t0 = performance.now();
+    let x = 0, last = performance.now();
     const frame = (now) => {
       if (id !== anim) return;
       if (!g.isConnected) return stop();
-      const x = (now - t0) / STEP;
+      x += (Math.min(now - last, 100) * (+$('speed').value || 1)) / 900; last = now;
       Object.keys(T).forEach((k) => { const el = els[k]; if (el) { el.classList.toggle('done', x >= T[k]); el.classList.toggle('fire', x >= T[k] && x < T[k] + 0.5); } });
       dots.forEach((o) => {
         const q = (x - o.a) / (o.b - o.a), on = q >= 0 && q < 1;
@@ -819,6 +819,7 @@
   });
 
   $('bRun').onclick = runAnim;
+  $('speed').oninput = (e) => { $('spdLbl').textContent = e.target.value.replace('.', ',') + '×'; };
   $('zIn').onclick = () => { const r = VP.getBoundingClientRect(); zoomAt(1.2, r.left + r.width / 2, r.top + r.height / 2); };
   $('zOut').onclick = () => { const r = VP.getBoundingClientRect(); zoomAt(1 / 1.2, r.left + r.width / 2, r.top + r.height / 2); };
   $('zFit').onclick = fit;
